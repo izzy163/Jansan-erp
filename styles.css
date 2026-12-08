@@ -33,6 +33,17 @@ header.top { display: flex; align-items: center; gap: 18px; padding: 8px 16px; b
 .brand b { font: 700 16px/1 "Inter Tight", var(--font); letter-spacing: .2px; }
 #crumbs { flex: 1; display: flex; gap: 8px; align-items: center; color: var(--lime); font-weight: 500; overflow: hidden; white-space: nowrap; }
 #crumbs i { font-style: normal; opacity: .6; }
+#crumbs button { background: none; border: 0; padding: 2px 4px; color: var(--lime); font: inherit; cursor: pointer; border-radius: 4px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(230,245,200,.4); }
+#crumbs button:hover { background: var(--green-2); text-decoration-color: currentColor; }
+#crumbs span { color: #fff; }
+.back-btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; min-height: 34px; border-radius: 6px; border: 1px solid rgba(230,245,200,.45); background: transparent; color: #fff; font-weight: 600; cursor: pointer; }
+.back-btn:hover { background: var(--green-2); }
+/* search-as-you-type list */
+.ac { position: absolute; top: 100%; left: 0; right: 0; z-index: 20; margin-top: 4px; background: var(--bg); border: 1px solid var(--focus); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.18); max-height: 340px; overflow: auto; }
+.ac .tbl td { padding: 7px 10px; white-space: nowrap; }
+.ac .tbl td:nth-child(2) { white-space: normal; font-weight: 600; }
+.ac .tbl tbody tr:hover { background: var(--panel); }
+.ac-empty { margin: 0; padding: 10px 12px; color: var(--muted); }
 .who { display: flex; gap: 14px; font-size: 13px; color: #d7ece6; white-space: nowrap; }
 #main { overflow: auto; padding: 14px 16px 18px; }
 .status { min-height: 26px; padding: 4px 16px; font-weight: 500; border-top: 1px solid var(--line); }

@@ -67,7 +67,7 @@ class OrderScreen {
       ${warn.length ? `<div class="alert">${warn.map(esc).join(' · ')}</div>` : ''}
       <div class="o-addr">
         <div class="o-bill">
-          <div class="fld"><label>Customer</label><input data-k="cust_no" value="${esc(c?.cust_no || '')}" ${o.id ? 'disabled' : ''} placeholder="Code, name or phone — F3 to search" autocomplete="off" spellcheck="false"></div>
+          <div class="fld"><label>Customer</label><input data-k="cust_no" value="${esc(c?.cust_no || '')}" ${o.id ? 'disabled' : ''} placeholder="Type a code, name or phone…" autocomplete="off" spellcheck="false"></div>
           <div class="addr-box">${c ? `<b>${esc(o.id ? o.bill_name : c.name)}</b><br>${addrLines(o.id ? o : c, o.id ? 'bill_' : '', false)}
             <div class="addr-sub">${c.phone1 ? esc(c.phone1) + ' · ' : ''}AP: ${esc((o.id ? o.ap_contact : c.ap_contact) || '—')}</div>` : '<span class="muted">No customer yet</span>'}</div>
           ${c ? `<div class="acct"><span>Balance <b>$${money(ag?.total_due)}</b></span><span>Past due <b class="${num(ag?.total_due) - num(ag?.current_due) > 0 ? 'warn' : ''}">$${money(num(ag?.total_due) - num(ag?.current_due))}</b></span><span>Level <b>${esc(c.price_level)}</b></span>${c.po_required ? '<span class="warn">PO required</span>' : ''}</div>` : ''}
@@ -170,6 +170,10 @@ class OrderScreen {
     const el = this.el;
     const custIn = $('[data-k=cust_no]', el);
     custIn._enter = () => custIn.value.trim() ? this.loadCustomer(custIn.value.trim()) : this.pickCustomer();
+    // matches drop down as you type (code, name or phone)
+    this.custAc = custIn.disabled ? null : autocomplete(custIn, {
+      search: (q, n) => API.rpc('search_customers', { p_q: q, p_limit: n }),
+      cols: CUST_PICK_COLS, onPick: r => this.loadCustomer(r.cust_no) });
     const ordIn = $('[data-k=order_no]', el);
     ordIn._enter = () => ordIn.value.trim() ? this.load(ordIn.value.trim()) : focusNext(ordIn);
     $('[data-k=ship_to_id]', el)?.addEventListener('change', e => {
@@ -208,6 +212,7 @@ class OrderScreen {
 
   onKey(e, k) {
     const t = e.target;
+    if (this.custAc && t.dataset?.k === 'cust_no' && this.custAc.key(e, k)) return true;
     if (!t.closest?.('.lines-grid')) return false;
     const r = +t.closest('tr').dataset.r, col = [...t.classList].find(c => c.startsWith('c-'));
     if (k === 'Enter') { this.lineEnter(r, col, t); return true; }

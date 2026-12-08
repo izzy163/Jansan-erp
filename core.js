@@ -222,6 +222,48 @@ function picker({ title, search, cols, q = '', wide = true, emptyText = 'Nothing
     } });
 }
 
+/* Search-as-you-type list under an input. Arrow keys move, Enter or a click picks, Esc closes.
+   Returns { isOpen(), key(e, k) } — the screen passes its keystrokes to key() first. */
+function autocomplete(input, { search, cols, onPick, min = 1, limit = 10 }) {
+  const box = document.createElement('div');
+  box.className = 'ac'; box.hidden = true; box.setAttribute('role', 'listbox');
+  input.parentElement.style.position = 'relative';
+  input.parentElement.appendChild(box);
+  input.setAttribute('aria-autocomplete', 'list');
+  let rows = [], sel = 0, seq = 0, open = false;
+  const close = () => { open = false; box.hidden = true; };
+  const draw = () => {
+    if (!rows.length) { box.innerHTML = `<p class="ac-empty">No match — press Enter to search everything</p>`; }
+    else box.innerHTML = `<table class="tbl"><tbody>${rows.map((r, i) => `<tr data-i="${i}" class="${i === sel ? 'sel' : ''}" role="option">${cols.map(c => `<td class="${c.cls || ''}">${c.f ? c.f(r) : esc(r[c.k])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    open = true; box.hidden = false;
+    $('tr.sel', box)?.scrollIntoView({ block: 'nearest' });
+  };
+  const run = debounce(async () => {
+    const q = input.value.trim(), my = ++seq;
+    if (q.length < min) { close(); return; }
+    try { const r = await search(q, limit); if (my !== seq || document.activeElement !== input) return; rows = r || []; sel = 0; draw(); }
+    catch { close(); }
+  }, 150);
+  input.addEventListener('input', run);
+  input.addEventListener('blur', () => setTimeout(close, 150));
+  box.addEventListener('mousedown', e => {           // mousedown so it fires before the input loses focus
+    const tr = e.target.closest('tr[data-i]'); if (!tr) return;
+    e.preventDefault(); const r = rows[+tr.dataset.i]; close(); onPick(r);
+  });
+  return {
+    isOpen: () => open,
+    close,
+    key(e, k) {
+      if (!open) { if (k === 'ArrowDown' && input.value.trim()) { run(); return true; } return false; }
+      if (k === 'ArrowDown') { sel = Math.min(sel + 1, rows.length - 1); draw(); return true; }
+      if (k === 'ArrowUp') { sel = Math.max(sel - 1, 0); draw(); return true; }
+      if (k === 'Esc') { close(); return true; }
+      if (k === 'Enter' || k === 'Tab') { if (!rows.length) { close(); return false; } const r = rows[sel]; close(); onPick(r); return true; }
+      return false;
+    }
+  };
+}
+
 /* Pick from a short menu with letter keys */
 function menuBox(title, items) {
   return modal({ title, html: `<div class="menu">${items.map((it, i) => `<button class="menu-item" data-i="${i}" ${it.disabled ? 'disabled' : ''}>
@@ -350,6 +392,16 @@ const App = {
   async start() {
     API.load();
     document.addEventListener('keydown', e => this.onKey(e), true);
+    // Mouse side-button / browser Back: step back one screen instead of leaving the app
+    try { history.replaceState({ erp: 'base' }, ''); history.pushState({ erp: 'app' }, ''); } catch {}
+    window.addEventListener('popstate', () => {
+      try { history.pushState({ erp: 'app' }, ''); } catch {}
+      if ($('#app').hidden) return;
+      const m = Modals[Modals.length - 1];
+      if (m) m.close(null); else this.back();
+    });
+    $('#back-btn').onclick = () => { const m = Modals[Modals.length - 1]; m ? m.close(null) : this.back(); };
+    $('#crumbs').addEventListener('click', e => { const b = e.target.closest('[data-depth]'); if (b) this.backTo(+b.dataset.depth); });
     setInterval(() => { const c = $('#clock'); if (c) c.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }, 15000);
     if (!API.url || !API.key) return this.renderSetupNeeded();
     if (API.session) { try { await this.boot(); return; } catch (e) { API.save(null); } }
@@ -386,10 +438,23 @@ const App = {
     if (c.canLeave && !(await c.canLeave())) return;
     c.leave?.(); this.stack.pop(); this.show(false);
   },
+  // Go back to a given level (0 = main menu), asking only the screen you're on about unsaved work
+  async backTo(depth) {
+    while (this.stack.length > depth + 1) {
+      const c = this.cur();
+      if (c.canLeave && !(await c.canLeave())) return;
+      c.leave?.(); this.stack.pop();
+    }
+    this.show(false);
+  },
   home() { while (this.stack.length > 1) { this.cur().leave?.(); this.stack.pop(); } this.show(false); },
   show(fresh) {
     const s = this.cur(), main = $('#main');
-    $('#crumbs').innerHTML = this.stack.map(x => `<span>${esc(x.title)}</span>`).join('<i>›</i>');
+    const last = this.stack.length - 1;
+    $('#crumbs').innerHTML = this.stack.map((x, i) => i < last
+      ? `<button type="button" data-depth="${i}" title="Go back to ${esc(x.title)}">${esc(x.title)}</button>`
+      : `<span>${esc(x.title)}</span>`).join('<i>›</i>');
+    $('#back-btn').hidden = last === 0;
     document.title = `${s.title} · ${this.settings?.company_name || 'ERP'}`;
     if (fresh || !s.el) { s.el = document.createElement('section'); s.el.className = 'screen'; s.mount(s.el); }
     main.replaceChildren(s.el);
